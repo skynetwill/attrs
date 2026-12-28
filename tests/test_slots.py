@@ -4,6 +4,7 @@
 Unit tests for slots-related functionality.
 """
 
+import contextlib
 import functools
 import pickle
 import weakref
@@ -557,6 +558,66 @@ class TestClosureCellRewriting:
                 return super().method()
 
         assert 42 == Child.create(42, 0).method()
+
+    def test_wrapped_method_super(self, slots):
+        """
+        A method that a decorator wraps can call the base method using the
+        no-arg super(), even if the wrapper doesn't set `__wrapped__`.
+
+        The original function is only reachable through the wrapper's
+        closure (https://github.com/python-attrs/attrs/issues/1038).
+        """
+
+        def decorated(method):
+            def wrapped(self, *args, **kwargs):
+                return method(self, *args, **kwargs)
+
+            return wrapped
+
+        @attrs.define(slots=slots)
+        class Child(C1Slots):
+            @decorated
+            def method(self):
+                return 2 * super().method()
+
+        assert 2 == Child(1, 0).method()
+
+    def test_wrapped_method_without_closure_super(self, slots):
+        """
+        A method that a decorator wraps without keeping it in its closure,
+        but setting `__wrapped__`, can call the base method using the
+        no-arg super().
+        """
+
+        def decorated(method):
+            @functools.wraps(method)
+            def wrapped(self, *args, **kwargs):
+                return wrapped.__wrapped__(self, *args, **kwargs)
+
+            return wrapped
+
+        @attrs.define(slots=slots)
+        class Child(C1Slots):
+            @decorated
+            def method(self):
+                return 2 * super().method()
+
+        assert 2 == Child(1, 0).method()
+
+    def test_contextmanager_method_super(self, slots):
+        """
+        A method that `contextlib.contextmanager` wraps can call the base
+        method using the no-arg super().
+        """
+
+        @attrs.define(slots=slots)
+        class Child(C1Slots):
+            @contextlib.contextmanager
+            def method(self):
+                yield 2 * super().method()
+
+        with Child(1, 0).method() as value:
+            assert 2 == value
 
 
 @pytest.mark.skipif(PYPY, reason="__slots__ only block weakref on CPython")

@@ -650,6 +650,41 @@ def _make_cached_property_getattr(cached_properties, original_getattr, cls):
     )["__getattr__"]
 
 
+def _rewrite_class_cells(functions, old_cls, new_cls):
+    """
+    Replace *old_cls* with *new_cls* in all `__class__` closure cells that
+    are reachable from *functions*.
+
+    If a function mentions `__class__` or uses the no-arg super(), the
+    compiler bakes a reference to the class into its closure.  Decorated
+    methods keep the original function either in the closure of the wrapper
+    or in its *__wrapped__* attribute, so both have to be followed
+    (https://github.com/python-attrs/attrs/issues/1038).
+    """
+    seen = set()
+    functions = list(functions)
+    while functions:
+        func = functions.pop()
+        if id(func) in seen:
+            continue
+        seen.add(id(func))
+
+        wrapped = getattr(func, "__wrapped__", None)
+        if wrapped is not None:
+            functions.append(wrapped)
+
+        for cell in getattr(func, "__closure__", None) or ():
+            try:
+                contents = cell.cell_contents
+            except ValueError:
+                # ValueError: Cell is empty
+                continue
+            if contents is old_cls:
+                cell.cell_contents = new_cls
+            elif getattr(contents, "__closure__", None):
+                functions.append(contents)
+
+
 def _frozen_setattrs(self, name, value):
     """
     Attached to frozen classes as __setattr__.
@@ -1066,31 +1101,22 @@ class _ClassBuilder:
         # compiler will bake a reference to the class in the method itself
         # as `method.__closure__`.  Since we replace the class with a
         # clone, we rewrite these references so it keeps working.
+        functions = []
         for item in itertools.chain(
             cls.__dict__.values(), additional_closure_functions_to_update
         ):
             if isinstance(item, (classmethod, staticmethod)):
                 # Class- and staticmethods hide their functions inside.
                 # These might need to be rewritten as well.
-                closure_cells = getattr(item.__func__, "__closure__", None)
+                functions.append(item.__func__)
             elif isinstance(item, property):
                 # Workaround for property `super()` shortcut (PY3-only).
                 # There is no universal way for other descriptors.
-                closure_cells = getattr(item.fget, "__closure__", None)
+                functions.append(item.fget)
             else:
-                closure_cells = getattr(item, "__closure__", None)
+                functions.append(item)
 
-            if not closure_cells:  # Catch None or the empty list.
-                continue
-            for cell in closure_cells:
-                try:
-                    match = cell.cell_contents is self._cls
-                except ValueError:  # noqa: PERF203
-                    # ValueError: Cell is empty
-                    pass
-                else:
-                    if match:
-                        cell.cell_contents = cls
+        _rewrite_class_cells(functions, self._cls, cls)
         return cls
 
     def add_repr(self, ns):

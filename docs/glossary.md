@@ -104,9 +104,8 @@ slotted classes
 
     This situation can occur if you define an `attrs.field(init=False)` and don't set the attribute by hand before pickling.
 
-  - You can't call a bare `super()` in a decorated method like `contextlib.contextmanager`.
-    Use `super(YourClass, self)` until we get a way to work around this from Python.
-    See also [#1038](https://github.com/python-attrs/attrs/issues/1038) for more details.
+  - A bare `super()` works in decorated methods as long as the decorator keeps the original function reachable for *attrs* -- either in the closure of the wrapper or by setting `__wrapped__` like {func}`functools.wraps` does.
+    Decorators that hide it in a callable object without doing either prevent *attrs* from rewriting the `__class__` cell, so use `super(YourClass, self)` there.
 
 
 field
