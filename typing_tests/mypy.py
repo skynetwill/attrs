@@ -110,3 +110,38 @@ class Validated:
             mapping_validator=[attr.validators.instance_of(dict)],
         ),
     )
+    # Mixed validator lists are invariant under mypy; tuples already worked.
+    # https://github.com/python-attrs/attrs/issues/1244
+    a4 = attr.ib(
+        type=List[str],
+        validator=attr.validators.deep_iterable(
+            member_validator=[
+                attr.validators.instance_of(str),
+                attr.validators.min_len(1),
+            ],
+            iterable_validator=attr.validators.and_(
+                attr.validators.instance_of(list),
+                attr.validators.min_len(1),
+            ),
+        ),
+    )
+    a5 = attr.ib(
+        type=Tuple[str, ...],
+        validator=attr.validators.deep_iterable(
+            member_validator=(
+                attr.validators.instance_of(str),
+                attr.validators.min_len(1),
+            ),
+        ),
+    )
+    d5 = attr.ib(
+        type=Dict[str, int],
+        validator=attr.validators.deep_mapping(
+            key_validator=[
+                attr.validators.instance_of(str),
+                attr.validators.min_len(1),
+            ],
+            value_validator=[attr.validators.instance_of(int)],
+            mapping_validator=[attr.validators.instance_of(dict)],
+        ),
+    )

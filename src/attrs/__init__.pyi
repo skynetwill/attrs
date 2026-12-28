@@ -59,10 +59,12 @@ _OnSetAttrArgType = _OnSetAttrType | list[_OnSetAttrType] | setters._NoOpType
 _FieldTransformer = Callable[
     [type, list["Attribute[Any]"]], list["Attribute[Any]"]
 ]
-# FIXME: in reality, if multiple validators are passed they must be in a list
-# or tuple, but those are invariant and so would prevent subtypes of
-# _ValidatorType from working when passed in a list or tuple.
-_ValidatorArgType = _ValidatorType[_T] | Sequence[_ValidatorType[_T]]
+# Multiple validators are passed as a list or tuple. Those containers are
+# invariant, so a heterogeneous list does not match Sequence[_ValidatorType[_T]]
+# and mypy solves _T to Never. Sequence members are therefore typed as
+# _ValidatorType[Any]; a single validator still uses _ValidatorType[_T].
+# https://github.com/python-attrs/attrs/issues/1244
+_ValidatorArgType = _ValidatorType[_T] | Sequence[_ValidatorType[Any]]
 
 @overload
 def field(
